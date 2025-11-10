@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VoiceMatch Pro - Speech Pronunciation Feedback</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+        
+        * { font-family: 'Inter', sans-serif; }
+        
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateX(-20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        
+        @keyframes glow {
+            0%, 100% { box-shadow: 0 0 20px rgba(99, 102, 241, 0.5); }
+            50% { box-shadow: 0 0 30px rgba(99, 102, 241, 0.8); }
+        }
+        
+        .animate-fadeInUp { animation: fadeInUp 0.6s ease-out; }
+        .animate-slideIn { animation: slideIn 0.5s ease-out; }
+        .animate-glow { animation: glow 2s ease-in-out infinite; }
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        .card-hover {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .card-hover:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+        }
+        
+        .stat-card {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        }
+        
+        .recording-pulse {
+            animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.05); }
+        }
+        
+        .tooltip {
+            position: relative;
+            display: inline-block;
+        }
+        
+        .tooltip .tooltiptext {
+            visibility: hidden;
+            background-color: #1f2937;
+            color: #fff;
+            text-align: center;
+            border-radius: 8px;
+            padding: 8px 12px;
+            position: absolute;
+            z-index: 1;
+            bottom: 125%;
+            left: 50%;
+            transform: translateX(-50%);
+            opacity: 0;
+            transition: opacity 0.3s;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+        
+        .tooltip:hover .tooltiptext {
+            visibility: visible;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-indigo-50 via-purple-50 to-pink-50">
+    <!-- Header -->
+    <div class="gradient-bg text-white py-8 mb-8 shadow-2xl">
+        <div class="max-w-7xl mx-auto px-8">
+            <div class="flex items-center justify-between">
+                <div class="animate-slideIn">
+                    <h1 class="text-5xl font-bold mb-2 flex items-center gap-3">
+                        <span class="text-6xl">🎙️</span>
+                        VoiceMatch Pro
+                    </h1>
+                    <p class="text-indigo-100 text-lg">AI-Powered Speech Pronunciation Feedback System</p>
+                </div>
+                <div id="backendStatus" class="glass px-6 py-3 rounded-full">
+                    <div class="flex items-center gap-3">
+                        <div id="statusDot" class="w-3 h-3 rounded-full"></div>
+                        <span id="statusText" class="text-sm font-medium text-gray-800"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-8 pb-16">
+        <!-- Main Control Panel -->
+        <div class="grid lg:grid-cols-2 gap-8 mb-8">
+            <!-- Word Selection -->
+            <div class="glass rounded-3xl p-8 shadow-2xl card-hover animate-fadeInUp">
+                <div class="flex items-center gap-3 mb-6">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-2xl">
+                        📖
+                    </div>
+                    <h2 class="text-2xl font-bold text-gray-800">Select Target Word</h2>
+                </div>
+                
+                <select id="wordSelect" class="w-full p-4 text-lg border-2 border-indigo-200 rounded-2xl focus:border-indigo-500 focus:ring-4 focus:ring-indigo-200 outline-none transition-all bg-white shadow-sm"></select>
+                
+                <div class="mt-6 p-6 bg-gradient-to-br from-indigo-50 to-purple-50 rounded-2xl border border-indigo-100">
+                    <div id="selectedWord" class="text-5xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent mb-2"></div>
+                    <div id="selectedIPA" class="text-xl text-gray-600 mb-3"></div>
+                    <div class="flex items-center gap-2 text-sm text-gray-500 mb-2">
+                        <span class="font-semibold">Target:</span>
+                        <span id="targetInfo"></span>
+                    </div>
+                    <div class="flex items-center gap-2 text-sm">
+                        <span class="px-3 py-1 bg-indigo-100 text-indigo-700 rounded-full font-medium">
+                            <span id="tongueGuide"></span>
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recording Controls -->
+            <div class="glass rounded-3xl p-8 shadow-2xl card-hover animate-fadeInUp" style="animation-delay: 0.1s">
+                <div class="flex items-center gap-3 mb-6">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-red-500 to-pink-600 flex items-center justify-center text-white text-2xl">
+                        🎤
+                    </div>
+                    <h2 class="text-2xl font-bold text-gray-800">Voice Recording</h2>
+                </div>
+                
+                <div class="space-y-4">
+                    <button id="startBtn" class="w-full bg-gradient-to-r from-red-500 to-pink-600 hover:from-red-600 hover:to-pink-700 text-white font-bold py-6 px-8 rounded-2xl flex items-center justify-center gap-4 transition-all transform hover:scale-105 shadow-lg hover:shadow-xl">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                            <line x1="12" y1="19" x2="12" y2="23"></line>
+                            <line x1="8" y1="23" x2="16" y2="23"></line>
+                        </svg>
+                        <span class="text-xl">Start Recording</span>
+                    </button>
+                    
+                    <button id="stopBtn" class="hidden w-full bg-gradient-to-r from-gray-800 to-gray-900 text-white font-bold py-6 px-8 rounded-2xl flex items-center justify-center gap-4 transition-all shadow-lg recording-pulse">
+                        <div class="w-6 h-6 bg-red-500 rounded-lg animate-glow"></div>
+                        <span class="text-xl">Recording... Click to Stop</span>
+                    </button>
+                    
+                    <div id="audioContainer" class="hidden space-y-4">
+                        <div class="bg-white rounded-2xl p-4 shadow-inner">
+                            <audio id="audioPlayback" controls class="w-full"></audio>
+                        </div>
+                        <button id="resetBtn" class="w-full bg-gradient-to-r from-blue-500 to-indigo-600 hover:from-blue-600 hover:to-indigo-700 text-white font-semibold py-4 px-6 rounded-2xl flex items-center justify-center gap-3 transition-all transform hover:scale-105">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="1 4 1 10 7 10"></polyline>
+                                <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+                            </svg>
+                            Record Again
+                        </button>
+                    </div>
+                    
+                    <div id="analyzing" class="hidden text-center py-8">
+                        <div class="inline-block relative">
+                            <div class="w-20 h-20 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div>
+                            <div class="absolute inset-0 flex items-center justify-center">
+                                <span class="text-3xl">🔬</span>
+                            </div>
+                        </div>
+                        <p class="text-gray-700 font-semibold mt-4 text-lg">Analyzing Speech Patterns...</p>
+                        <p class="text-gray-500 text-sm mt-2">Extracting formants with speaker normalization</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results Section -->
+        <div id="results" class="hidden space-y-8 animate-fadeInUp">
+            <!-- Voice Metrics Dashboard -->
+            <div class="grid md:grid-cols-3 gap-6">
+                <div class="glass rounded-2xl p-6 shadow-xl card-hover">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-semibold text-gray-600 uppercase tracking-wide">Voice Type</h3>
+                        <span class="text-2xl">👤</span>
+                    </div>
+                    <div id="voiceType" class="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent"></div>
+                </div>
+                
+                <div class="glass rounded-2xl p-6 shadow-xl card-hover">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-semibold text-gray-600 uppercase tracking-wide">Fundamental Pitch</h3>
+                        <span class="text-2xl">🎵</span>
+                    </div>
+                    <div id="f0Mean" class="text-3xl font-bold bg-gradient-to-r from-blue-600 to-cyan-600 bg-clip-text text-transparent"></div>
+                </div>
+                
+                <div class="glass rounded-2xl p-6 shadow-xl card-hover">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-semibold text-gray-600 uppercase tracking-wide">Signal Quality</h3>
+                        <span class="text-2xl">📡</span>
+                    </div>
+                    <div id="snr" class="text-3xl font-bold bg-gradient-to-r from-green-600 to-emerald-600 bg-clip-text text-transparent"></div>
+                </div>
+            </div>
+
+            <!-- Main Score Card -->
+            <div class="glass rounded-3xl p-10 shadow-2xl card-hover">
+                <div class="flex flex-col md:flex-row items-center gap-8">
+                    <div class="relative">
+                        <svg class="w-48 h-48 transform -rotate-90">
+                            <circle cx="96" cy="96" r="88" stroke="#e5e7eb" stroke-width="12" fill="none"/>
+                            <circle id="scoreCircle" cx="96" cy="96" r="88" stroke="url(#gradient)" stroke-width="12" fill="none" stroke-linecap="round" style="stroke-dasharray: 552; stroke-dashoffset: 552; transition: stroke-dashoffset 1s ease;"/>
+                            <defs>
+                                <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" style="stop-color:#667eea;stop-opacity:1" />
+                                    <stop offset="100%" style="stop-color:#764ba2;stop-opacity:1" />
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                        <div class="absolute inset-0 flex items-center justify-center">
+                            <div class="text-center">
+                                <div id="scoreNumber" class="text-5xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent"></div>
+                                <div class="text-sm text-gray-500 font-semibold">SCORE</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="flex-1 space-y-4">
+                        <div id="overallMessage" class="text-2xl font-bold text-gray-800"></div>
+                        <div id="guidanceMessage" class="text-lg text-gray-600 italic"></div>
+                        <div id="withinTarget" class="hidden mt-4 p-4 bg-gradient-to-r from-green-50 to-emerald-50 border-2 border-green-300 rounded-2xl">
+                            <div class="flex items-center gap-3">
+                                <span class="text-3xl">🎯</span>
+                                <span class="text-green-800 font-bold text-lg">Perfect! Within native speaker target region!</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Articulatory Feedback -->
+            <div class="glass rounded-3xl p-8 shadow-xl card-hover">
+                <div class="flex items-center gap-3 mb-6">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white text-2xl">
+                        👅
+                    </div>
+                    <h3 class="text-2xl font-bold text-gray-800">Articulatory Analysis</h3>
+                </div>
+                
+                <div class="grid md:grid-cols-2 gap-6">
+                    <div class="bg-gradient-to-br from-amber-50 to-orange-50 rounded-2xl p-6 border border-amber-200">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="text-2xl">⬆️</span>
+                            <span class="font-bold text-amber-800">Tongue Height (F1)</span>
+                        </div>
+                        <p id="f1Assessment" class="text-gray-700 leading-relaxed"></p>
+                        <div id="diffF1Display" class="mt-3 text-sm font-mono bg-white rounded-lg p-2 text-center"></div>
+                    </div>
+                    
+                    <div class="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-2xl p-6 border border-blue-200">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="text-2xl">↔️</span>
+                            <span class="font-bold text-blue-800">Tongue Position (F2)</span>
+                        </div>
+                        <p id="f2Assessment" class="text-gray-700 leading-relaxed"></p>
+                        <div id="diffF2Display" class="mt-3 text-sm font-mono bg-white rounded-lg p-2 text-center"></div>
+                    </div>
+                </div>
+                
+                <div class="mt-6 p-4 bg-white rounded-2xl border border-gray-200">
+                    <div class="flex items-center justify-between">
+                        <span class="text-gray-600 font-semibold">Euclidean Distance from Target:</span>
+                        <span id="distanceFeedback" class="text-xl font-bold text-indigo-600"></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Formant Comparison Table -->
+            <div class="glass rounded-3xl p-8 shadow-xl card-hover">
+                <div class="flex items-center gap-3 mb-6">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white text-2xl">
+                        📊
+                    </div>
+                    <h3 class="text-2xl font-bold text-gray-800">Formant Frequency Analysis</h3>
+                </div>
+                
+                <div class="grid md:grid-cols-3 gap-6">
+                    <div class="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-6 border-2 border-blue-200">
+                        <h4 class="font-bold text-blue-800 mb-4 text-lg flex items-center gap-2">
+                            <span>🎯</span> Target (Native)
+                        </h4>
+                        <div class="space-y-2 text-sm">
+                            <div id="targetF1" class="font-mono bg-white rounded-lg p-2"></div>
+                            <div id="targetF2" class="font-mono bg-white rounded-lg p-2"></div>
+                            <div id="targetF3" class="font-mono bg-white rounded-lg p-2"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gradient-to-br from-green-50 to-emerald-50 rounded-2xl p-6 border-2 border-green-200">
+                        <h4 class="font-bold text-green-800 mb-4 text-lg flex items-center gap-2">
+                            <span>🗣️</span> Your Voice (Normalized)
+                        </h4>
+                        <div class="space-y-2 text-sm">
+                            <div id="userF1" class="font-mono bg-white rounded-lg p-2"></div>
+                            <div id="userF2" class="font-mono bg-white rounded-lg p-2"></div>
+                            <div id="userF3" class="font-mono bg-white rounded-lg p-2"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gradient-to-br from-amber-50 to-yellow-50 rounded-2xl p-6 border-2 border-amber-200">
+                        <h4 class="font-bold text-amber-800 mb-4 text-lg flex items-center gap-2">
+                            <span>📏</span> Differences (Δ)
+                        </h4>
+                        <div class="space-y-2 text-sm">
+                            <div id="diffF1" class="font-mono bg-white rounded-lg p-2"></div>
+                            <div id="diffF2" class="font-mono bg-white rounded-lg p-2"></div>
+                            <div class="font-mono bg-white rounded-lg p-2 text-gray-400">Reference only</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Perceptual Scales -->
+                <div class="mt-6 grid md:grid-cols-2 gap-6">
+                    <div class="bg-gradient-to-br from-purple-50 to-pink-50 rounded-2xl p-6 border border-purple-200">
+                        <h4 class="font-semibold text-purple-800 mb-3 flex items-center gap-2">
+                            <span>👂</span> Perceptual Scales (Bark)
+                        </h4>
+                        <div class="space-y-2 text-sm">
+                            <div id="barkF1" class="font-mono bg-white rounded-lg p-2"></div>
+                            <div id="barkF2" class="font-mono bg-white rounded-lg p-2"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gradient-to-br from-gray-50 to-slate-50 rounded-2xl p-6 border border-gray-200">
+                        <h4 class="font-semibold text-gray-800 mb-3 flex items-center gap-2">
+                            <span>🔬</span> Technical Metrics
+                        </h4>
+                        <div class="space-y-2 text-sm">
+                            <div id="confidence" class="font-mono bg-white rounded-lg p-2"></div>
+                            <div id="rawFormants" class="font-mono bg-white rounded-lg p-2"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Vowel Chart -->
+            <div class="glass rounded-3xl p-8 shadow-xl card-hover">
+                <div class="flex items-center gap-3 mb-6">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-pink-500 to-rose-600 flex items-center justify-center text-white text-2xl">
+                        🗺️
+                    </div>
+                    <h3 class="text-2xl font-bold text-gray-800">Vowel Space Map (F1 vs F2)</h3>
+                </div>
+                
+                <div class="bg-white rounded-2xl p-6 border border-gray-200">
+                    <div class="flex flex-wrap gap-4 mb-4 text-sm">
+                        <div class="flex items-center gap-2 px-3 py-1 bg-blue-50 rounded-lg">
+                            <div class="w-4 h-4 rounded-full bg-blue-500"></div>
+                            <span class="text-gray-700">Target vowel</span>
+                        </div>
+                        <div class="flex items-center gap-2 px-3 py-1 bg-green-50 rounded-lg">
+                            <div class="w-4 h-4 rounded-full bg-green-500"></div>
+                            <span class="text-gray-700">Your pronunciation</span>
+                        </div>
+                        <div class="flex items-center gap-2 px-3 py-1 bg-gray-50 rounded-lg">
+                            <div class="w-4 h-4 rounded-full border-2 border-gray-400 border-dashed"></div>
+                            <span class="text-gray-700">Confidence region</span>
+                        </div>
+                    </div>
+                    <canvas id="vowelChart" width="600" height="400" class="w-full"></canvas>
+                    <p class="text-sm text-gray-500 mt-4 text-center italic">
+                        ⬆️ Higher F1 = Lower tongue position | ➡️ Higher F2 = More fronted tongue
+                    </p>
+                </div>
+            </div>
+
+            <!-- Spectrogram -->
+            <div class="glass rounded-3xl p-8 shadow-xl card-hover">
+                <div class="flex items-center gap-3 mb-6">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white text-2xl">
+                        📈
+                    </div>
+                    <h3 class="text-2xl font-bold text-gray-800">Spectrogram & Formant Overlay</h3>
+                </div>
+                <div id="spectrogramChart" class="bg-white rounded-2xl p-4"></div>
+            </div>
+
+            <!-- Formant Trajectories -->
+            <div class="glass rounded-3xl p-8 shadow-xl card-hover">
+                <div class="flex items-center gap-3 mb-6">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white text-2xl">
+                        📉
+                    </div>
+                    <h3 class="text-2xl font-bold text-gray-800">Formant Trajectories Over Time</h3>
+                </div>
+                <div id="formantTrackChart" class="bg-white rounded-2xl p-4"></div>
+            </div>
+        </div>
+
+        <!-- Info Panel -->
+        <div class="mt-8 glass rounded-3xl p-8 shadow-xl card-hover">
+            <div class="flex items-center gap-3 mb-6">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-yellow-500 to-amber-600 flex items-center justify-center text-white text-2xl">
+                    💡
+                </div>
+                <h3 class="text-2xl font-bold text-gray-800">How This System Works</h3>
+            </div>
+            
+            <div class="grid md:grid-cols-2 gap-6">
+                <div class="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl p-6 border border-blue-200">
+                    <h4 class="font-bold text-blue-800 mb-3 text-lg">🔬 Advanced Analysis</h4>
+                    <ul class="space-y-2 text-sm text-gray-700">
+                        <li class="flex items-start gap-2">
+                            <span class="text-blue-600 mt-1">•</span>
+                            <span><strong>Adaptive Processing:</strong> Automatically adjusts for voice type (child/female/male)</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-blue-600 mt-1">•</span>
+                            <span><strong>Speaker Normalization:</strong> Lobanov method accounts for vocal tract differences</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-blue-600 mt-1">•</span>
+                            <span><strong>Quality Control:</strong> SNR measurement ensures reliable feedback</span>
+                        </li>
+                    </ul>
+                </div>
+                
+                <div class="bg-gradient-to-br from-purple-50 to-pink-50 rounded-2xl p-6 border border-purple-200">
+                    <h4 class="font-bold text-purple-800 mb-3 text-lg">🎯 Smart Feedback</h4>
+                    <ul class="space-y-2 text-sm text-gray-700">
+                        <li class="flex items-start gap-2">
+                            <span class="text-purple-600 mt-1">•</span>
+                            <span><strong>Perceptual Scales:</strong> Bark/Mel scales match human hearing</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-purple-600 mt-1">•</span>
+                            <span><strong>Actionable Guidance:</strong> Specific advice on tongue height and position</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-purple-600 mt-1">•</span>
+                            <span><strong>Native Regions:</strong> Target zones based on Hillenbrand research data</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:8000';
+        
+        const IPA_VOWEL_TABLE = {
+            'i': { f1: 270, f2: 2290, label: 'i (beet)', tongue: 'high, front' },
+            'ɪ': { f1: 390, f2: 1990, label: 'ɪ (bit)', tongue: 'near-high, front' },
+            'e': { f1: 530, f2: 1840, label: 'e (bait)', tongue: 'mid, front' },
+            'ɛ': { f1: 660, f2: 1720, label: 'ɛ (bet)', tongue: 'low-mid, front' },
+            'æ': { f1: 860, f2: 1650, label: 'æ (bat)', tongue: 'near-low, front' },
+            'ɑ': { f1: 730, f2: 1090, label: 'ɑ (bot)', tongue: 'low, back' },
+            'ɔ': { f1: 570, f2: 840, label: 'ɔ (bought)', tongue: 'low-mid, back' },
+            'o': { f1: 490, f2: 910, label: 'o (boat)', tongue: 'mid, back' },
+            'ʊ': { f1: 440, f2: 1020, label: 'ʊ (book)', tongue: 'near-high, back' },
+            'u': { f1: 300, f2: 870, label: 'u (boot)', tongue: 'high, back' },
+            'ʌ': { f1: 640, f2: 1190, label: 'ʌ (but)', tongue: 'low-mid, central' },
+            'ə': { f1: 500, f2: 1500, label: 'ə (about)', tongue: 'mid, central' }
+        };
+
+        const WORD_LIST = [
+            { word: 'beet', ipa: 'i', vowel: 'i' },
+            { word: 'bit', ipa: 'ɪ', vowel: 'ɪ' },
+            { word: 'bait', ipa: 'e', vowel: 'e' },
+            { word: 'bet', ipa: 'ɛ', vowel: 'ɛ' },
+            { word: 'bat', ipa: 'æ', vowel: 'æ' },
+            { word: 'bot', ipa: 'ɑ', vowel: 'ɑ' },
+            { word: 'boat', ipa: 'o', vowel: 'o' },
+            { word: 'book', ipa: 'ʊ', vowel: 'ʊ' },
+            { word: 'boot', ipa: 'u', vowel: 'u' },
+            { word: 'but', ipa: 'ʌ', vowel: 'ʌ' }
+        ];
+
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let selectedWord = WORD_LIST[0];
+
+        const wordSelect = document.getElementById('wordSelect');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const audioPlayback = document.getElementById('audioPlayback');
+        const audioContainer = document.getElementById('audioContainer');
+        const analyzing = document.getElementById('analyzing');
+        const results = document.getElementById('results');
+
+        async function checkBackendStatus() {
+            try {
+                const response = await fetch(`${API_URL}/`);
+                if (response.ok) {
+                    updateStatus(true, 'Connected & Ready');
+                } else {
+                    updateStatus(false, 'Backend Error');
+                }
+            } catch (error) {
+                updateStatus(false, 'Server Offline');
+            }
+        }
+
+        function updateStatus(isConnected, message) {
+            const statusDot = document.getElementById('statusDot');
+            const statusText = document.getElementById('statusText');
+            
+            if (isConnected) {
+                statusDot.className = 'w-3 h-3 rounded-full bg-green-500 animate-pulse';
+            } else {
+                statusDot.className = 'w-3 h-3 rounded-full bg-red-500';
+            }
+            statusText.textContent = message;
+        }
+
+        WORD_LIST.forEach(w => {
+            const option = document.createElement('option');
+            option.value = w.word;
+            option.textContent = `${w.word} — /${w.ipa}/ — ${IPA_VOWEL_TABLE[w.vowel].label}`;
+            wordSelect.appendChild(option);
+        });
+
+        function updateWordDisplay() {
+            document.getElementById('selectedWord').textContent = selectedWord.word;
+            document.getElementById('selectedIPA').textContent = `IPA: /${selectedWord.ipa}/`;
+            document.getElementById('targetInfo').textContent = IPA_VOWEL_TABLE[selectedWord.vowel].label;
+            document.getElementById('tongueGuide').textContent = `Tongue: ${IPA_VOWEL_TABLE[selectedWord.vowel].tongue}`;
+        }
+
+        wordSelect.addEventListener('change', (e) => {
+            selectedWord = WORD_LIST.find(w => w.word === e.target.value);
+            updateWordDisplay();
+            reset();
+        });
+
+        startBtn.addEventListener('click', startRecording);
+        stopBtn.addEventListener('click', stopRecording);
+        resetBtn.addEventListener('click', reset);
+
+        async function startRecording() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    audio: {
+                        echoCancellation: false,
+                        noiseSuppression: false,
+                        autoGainControl: false,
+                        sampleRate: 16000
+                    } 
+                });
+                
+                const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/ogg';
+                mediaRecorder = new MediaRecorder(stream, { mimeType });
+                audioChunks = [];
+                
+                mediaRecorder.ondataavailable = (event) => {
+                    audioChunks.push(event.data);
+                };
+                
+                mediaRecorder.onstop = () => {
+                    const audioBlob = new Blob(audioChunks, { type: mimeType });
+                    const url = URL.createObjectURL(audioBlob);
+                    audioPlayback.src = url;
+                    audioContainer.classList.remove('hidden');
+                    analyzeAudio(audioBlob);
+                    stream.getTracks().forEach(track => track.stop());
+                };
+                
+                mediaRecorder.start();
+                startBtn.classList.add('hidden');
+                stopBtn.classList.remove('hidden');
+            } catch (err) {
+                alert('Unable to access microphone. Please grant permission.');
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder) {
+                mediaRecorder.stop();
+                stopBtn.classList.add('hidden');
+            }
+        }
+
+        function reset() {
+            audioContainer.classList.add('hidden');
+            results.classList.add('hidden');
+            startBtn.classList.remove('hidden');
+            audioPlayback.src = '';
+        }
+
+        async function analyzeAudio(audioBlob) {
+            analyzing.classList.remove('hidden');
+            results.classList.add('hidden');
+            
+            try {
+                const formData = new FormData();
+                formData.append('file', audioBlob, 'recording.webm');
+                formData.append('word', selectedWord.word);
+                
+                const response = await fetch(`${API_URL}/analyze`, {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`Server error: ${response.status}`);
+                }
+                
+                const analysis = await response.json();
+                analyzing.classList.add('hidden');
+                displayResults(analysis);
+            } catch (error) {
+                analyzing.classList.add('hidden');
+                alert(`Analysis failed: ${error.message}`);
+            }
+        }
+
+        function displayResults(analysis) {
+            results.classList.remove('hidden');
+            
+            // Voice metrics
+            document.getElementById('voiceType').textContent = analysis.voice_analysis.type.toUpperCase();
+            document.getElementById('f0Mean').textContent = `${analysis.voice_analysis.f0_mean} Hz`;
+            
+            const snrValue = analysis.voice_analysis.snr;
+            const snrText = snrValue > 20 ? `${snrValue} dB (Excellent)` : 
+                           snrValue > 10 ? `${snrValue} dB (Good)` : `${snrValue} dB (Fair)`;
+            document.getElementById('snr').textContent = snrText;
+            
+            // Score with circular progress
+            const score = analysis.scores.overall;
+            const circumference = 2 * Math.PI * 88;
+            const offset = circumference - (score / 100) * circumference;
+            document.getElementById('scoreCircle').style.strokeDashoffset = offset;
+            document.getElementById('scoreNumber').textContent = Math.round(score);
+            
+            // Feedback
+            document.getElementById('overallMessage').textContent = analysis.feedback.overall_message;
+            document.getElementById('guidanceMessage').textContent = analysis.feedback.guidance;
+            document.getElementById('f1Assessment').textContent = analysis.feedback.f1_assessment;
+            document.getElementById('f2Assessment').textContent = analysis.feedback.f2_assessment;
+            document.getElementById('distanceFeedback').textContent = `${analysis.scores.formant_distance} Hz`;
+            
+            // Delta displays
+            const deltaF1Color = Math.abs(analysis.feedback.delta_f1) < 50 ? 'text-green-600' : 
+                                Math.abs(analysis.feedback.delta_f1) < 100 ? 'text-yellow-600' : 'text-red-600';
+            const deltaF2Color = Math.abs(analysis.feedback.delta_f2) < 100 ? 'text-green-600' : 
+                                Math.abs(analysis.feedback.delta_f2) < 200 ? 'text-yellow-600' : 'text-red-600';
+            
+            document.getElementById('diffF1Display').innerHTML = `<span class="${deltaF1Color} font-bold">${analysis.feedback.delta_f1 > 0 ? '+' : ''}${analysis.feedback.delta_f1} Hz</span>`;
+            document.getElementById('diffF2Display').innerHTML = `<span class="${deltaF2Color} font-bold">${analysis.feedback.delta_f2 > 0 ? '+' : ''}${analysis.feedback.delta_f2} Hz</span>`;
+            
+            if (analysis.feedback.within_target) {
+                document.getElementById('withinTarget').classList.remove('hidden');
+            }
+            
+            // Formants
+            document.getElementById('targetF1').textContent = `F1: ${analysis.target_formant.f1} Hz`;
+            document.getElementById('targetF2').textContent = `F2: ${analysis.target_formant.f2} Hz`;
+            document.getElementById('targetF3').textContent = `F3: ${analysis.target_formant.f3} Hz`;
+            document.getElementById('userF1').textContent = `F1: ${analysis.user_formant.f1_normalized} Hz`;
+            document.getElementById('userF2').textContent = `F2: ${analysis.user_formant.f2_normalized} Hz`;
+            document.getElementById('userF3').textContent = `F3: ${analysis.user_formant.f3} Hz`;
+            document.getElementById('diffF1').textContent = `ΔF1: ${Math.abs(analysis.feedback.delta_f1).toFixed(0)} Hz`;
+            document.getElementById('diffF2').textContent = `ΔF2: ${Math.abs(analysis.feedback.delta_f2).toFixed(0)} Hz`;
+            
+            // Perceptual scales
+            document.getElementById('barkF1').textContent = `F1: ${analysis.user_formant.f1_bark} Bark`;
+            document.getElementById('barkF2').textContent = `F2: ${analysis.user_formant.f2_bark} Bark`;
+            document.getElementById('confidence').textContent = `Confidence: ${(analysis.scores.confidence * 100).toFixed(0)}%`;
+            document.getElementById('rawFormants').textContent = `Raw: F1=${analysis.user_formant.f1} Hz, F2=${analysis.user_formant.f2} Hz`;
+            
+            drawVowelChart(analysis);
+            drawSpectrogram(analysis);
+            drawFormantTracks(analysis);
+        }
+
+        function drawVowelChart(analysis) {
+            const canvas = document.getElementById('vowelChart');
+            const ctx = canvas.getContext('2d');
+            const width = canvas.width;
+            const height = canvas.height;
+            
+            ctx.clearRect(0, 0, width, height);
+            
+            // Axes
+            ctx.strokeStyle = '#e5e7eb';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(60, 40);
+            ctx.lineTo(60, height - 40);
+            ctx.lineTo(width - 40, height - 40);
+            ctx.stroke();
+            
+            const scaleX = (f2) => width - 40 - ((f2 - 800) / (2600 - 800)) * (width - 100);
+            const scaleY = (f1) => 40 + ((f1 - 200) / (900 - 200)) * (height - 80);
+            
+            // All IPA vowels
+            ctx.fillStyle = '#d1d5db';
+            ctx.font = '11px sans-serif';
+            Object.entries(IPA_VOWEL_TABLE).forEach(([ipa, data]) => {
+                const x = scaleX(data.f2);
+                const y = scaleY(data.f1);
+                ctx.beginPath();
+                ctx.arc(x, y, 4, 0, 2 * Math.PI);
+                ctx.fill();
+                ctx.fillText(ipa, x + 8, y + 4);
+            });
+            
+            // Target with confidence ellipse
+            const targetX = scaleX(analysis.target_formant.f2);
+            const targetY = scaleY(analysis.target_formant.f1);
+            
+            // Draw confidence ellipse
+            ctx.strokeStyle = '#d1d5db';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            const ellipseW = (analysis.target_formant.f2_sd / (2600 - 800)) * (width - 100);
+            const ellipseH = (analysis.target_formant.f1_sd / (900 - 200)) * (height - 80);
+            ctx.ellipse(targetX, targetY, ellipseW, ellipseH, 0, 0, 2 * Math.PI);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            // Target vowel
+            ctx.fillStyle = '#3b82f6';
+            ctx.beginPath();
+            ctx.arc(targetX, targetY, 14, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('TARGET', targetX, targetY + 4);
+            
+            // User vowel
+            const scoreColor = analysis.scores.overall >= 70 ? '#10b981' : 
+                              analysis.scores.overall >= 50 ? '#f59e0b' : '#ef4444';
+            ctx.fillStyle = scoreColor;
+            const userX = scaleX(analysis.user_formant.f2_normalized);
+            const userY = scaleY(analysis.user_formant.f1_normalized);
+            ctx.beginPath();
+            ctx.arc(userX, userY, 14, 0, 2 * Math.PI);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText('YOU', userX, userY + 4);
+            
+            // Connection line
+            ctx.strokeStyle = '#9ca3af';
+            ctx.setLineDash([5, 5]);
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(targetX, targetY);
+            ctx.lineTo(userX, userY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        function drawSpectrogram(analysis) {
+            if (!analysis.user_spectrogram || analysis.user_spectrogram.spectrogram.length === 0) {
+                document.getElementById('spectrogramChart').innerHTML = 
+                    '<p class="text-gray-500 text-center py-8">Spectrogram data not available</p>';
+                return;
+            }
+
+            const spec = analysis.user_spectrogram;
+            
+            const traces = [{
+                z: spec.spectrogram,
+                x: spec.times,
+                y: spec.frequencies,
+                type: 'heatmap',
+                colorscale: 'Jet',
+                showscale: true,
+                name: 'Spectrogram'
+            }, {
+                x: analysis.formant_tracks.times,
+                y: analysis.formant_tracks.f1,
+                mode: 'lines+markers',
+                name: 'Your F1',
+                line: { color: 'white', width: 3 },
+                marker: { size: 6, color: 'white', line: { color: 'black', width: 1 } }
+            }, {
+                x: analysis.formant_tracks.times,
+                y: analysis.formant_tracks.f2,
+                mode: 'lines+markers',
+                name: 'Your F2',
+                line: { color: 'cyan', width: 3 },
+                marker: { size: 6, color: 'cyan', line: { color: 'black', width: 1 } }
+            }, {
+                x: analysis.formant_tracks.times,
+                y: Array(analysis.formant_tracks.times.length).fill(analysis.target_formant.f1),
+                mode: 'lines',
+                name: 'Target F1',
+                line: { color: 'yellow', width: 2, dash: 'dash' }
+            }, {
+                x: analysis.formant_tracks.times,
+                y: Array(analysis.formant_tracks.times.length).fill(analysis.target_formant.f2),
+                mode: 'lines',
+                name: 'Target F2',
+                line: { color: 'orange', width: 2, dash: 'dash' }
+            }];
+
+            const layout = {
+                xaxis: { title: 'Time (s)' },
+                yaxis: { title: 'Frequency (Hz)', range: [0, 4000] },
+                height: 500,
+                showlegend: true,
+                legend: { x: 1.05, y: 1 },
+                margin: { l: 60, r: 20, t: 20, b: 60 }
+            };
+
+            Plotly.newPlot('spectrogramChart', traces, layout, {responsive: true});
+        }
+
+        function drawFormantTracks(analysis) {
+            const traces = [{
+                x: analysis.formant_tracks.times,
+                y: analysis.formant_tracks.f1,
+                mode: 'lines+markers',
+                name: 'F1 (Your Voice)',
+                line: { color: '#ef4444', width: 3 },
+                marker: { size: 8 }
+            }, {
+                x: analysis.formant_tracks.times,
+                y: analysis.formant_tracks.f2,
+                mode: 'lines+markers',
+                name: 'F2 (Your Voice)',
+                line: { color: '#3b82f6', width: 3 },
+                marker: { size: 8 }
+            }, {
+                x: analysis.formant_tracks.times,
+                y: Array(analysis.formant_tracks.times.length).fill(analysis.target_formant.f1),
+                mode: 'lines',
+                name: 'Target F1',
+                line: { color: '#ef4444', width: 2, dash: 'dash' }
+            }, {
+                x: analysis.formant_tracks.times,
+                y: Array(analysis.formant_tracks.times.length).fill(analysis.target_formant.f2),
+                mode: 'lines',
+                name: 'Target F2',
+                line: { color: '#3b82f6', width: 2, dash: 'dash' }
+            }];
+
+            const layout = {
+                xaxis: { title: 'Time (s)' },
+                yaxis: { title: 'Frequency (Hz)' },
+                showlegend: true,
+                height: 350,
+                margin: { l: 60, r: 20, t: 20, b: 60 }
+            };
+
+            Plotly.newPlot('formantTrackChart', traces, layout, {responsive: true});
+        }
+
+        updateWordDisplay();
+        checkBackendStatus();
+        setInterval(checkBackendStatus, 5000);
+    </script>
+</body>
+</html>
